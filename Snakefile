@@ -1,5 +1,6 @@
 import os
 import yaml
+from augur.subsample import get_referenced_files
 
 # Check if config was already loaded via --configfile flag
 # If config is empty, load the default
@@ -92,6 +93,7 @@ rule filter:
         sequences = lambda w: get_build_files(w, "sequences"),
         metadata = rules.process_metadata.output.cleaned_metadata,
         config = "results/{build_name}/genome/subsample_config.yaml",
+        referenced_files = lambda w: get_referenced_files(f"results/{w.build_name}/genome/subsample_config.yaml"),
     output:
         sequences = "results/{build_name}/genome/sequences_{segment}.fasta",
         metadata = "results/{build_name}/genome/filtered_metadata_{segment}.tsv"
