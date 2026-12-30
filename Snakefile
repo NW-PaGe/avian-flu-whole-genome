@@ -1,17 +1,25 @@
 import os
+import yaml
 
 # Check if config was already loaded via --configfile flag
 # If config is empty, load the default
 if not config:
     configfile: os.path.join(workflow.basedir, "phylogenetic/build-configs/wa-config-augur-sub.yaml")
 
-# Store the config file path for use in rules
-CONFIG_FILE = workflow.overwrite_configfiles[0] if workflow.overwrite_configfiles else os.path.join(workflow.basedir, "phylogenetic/build-configs/wa-config-augur-sub.yaml")
-
 # Extract all build names from config
 BUILD_NAMES = list(config.get("builds", {}).keys())
 if not BUILD_NAMES:
     raise ValueError("No builds defined in config file. Please define at least one build under 'builds:'")
+
+# Write each build's subsample section to its own file for augur subsample.
+# NOTE: Snakemake runs top-level code for every job that uses "run:", which
+# rewrites these files. Unlikely, but if that happens while augur subsample is
+# reading config, it can fail.
+for build_name in BUILD_NAMES:
+    path = f"results/{build_name}/genome/subsample_config.yaml"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        yaml.dump(config["builds"][build_name]["subsample"], f, sort_keys=False)
 
 # Helper functions to access build-specific configuration
 def get_build_config(build_name, key, default=None):
@@ -83,12 +91,11 @@ rule filter:
     input:
         sequences = lambda w: get_build_files(w, "sequences"),
         metadata = rules.process_metadata.output.cleaned_metadata,
+        config = "results/{build_name}/genome/subsample_config.yaml",
     output:
         sequences = "results/{build_name}/genome/sequences_{segment}.fasta",
         metadata = "results/{build_name}/genome/filtered_metadata_{segment}.tsv"
     params:
-        config = CONFIG_FILE,
-        config_section = lambda w: ["builds", w.build_name, "subsample"],
         strain_id = lambda w: config.get("strain_id_field", "strain")
     log:
         "logs/{build_name}/genome/sequences_{segment}.txt"
@@ -98,8 +105,7 @@ rule filter:
             --sequences {input.sequences} \
             --metadata {input.metadata} \
             --metadata-id-columns {params.strain_id} \
-            --config "{params.config}" \
-            --config-section {params.config_section:q} \
+            --config {input.config} \
             --output-sequences {output.sequences} \
             --output-metadata {output.metadata} \
             --output-log {log}
